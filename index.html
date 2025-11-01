@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PoseJack - Jumping Jack Counter</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  color: #e0e0e0;
+  min-height: 100vh;
+  padding: 20px;
+}
+.container { max-width: 1400px; margin: 0 auto; }
+h1 {
+  text-align: center;
+  font-size: 2.5rem;
+  margin-bottom: 30px;
+  background: linear-gradient(90deg, #7c9cff, #35d072);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.main-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 400px;
+  gap: 25px;
+  margin-bottom: 20px;
+}
+@media (max-width: 1024px) {
+  .main-grid { grid-template-columns: 1fr; }
+}
+.card {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.video-container {
+  position: relative;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 480px;
+}
+#video, #canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+#canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.splash-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(26, 26, 46, 0.98);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 40px;
+  backdrop-filter: blur(10px);
+}
+.splash-content {
+  max-width: 600px;
+  text-align: center;
+}
+.splash-title {
+  font-size: 2rem;
+  color: #7c9cff;
+  margin-bottom: 20px;
+}
+.example-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
+  margin: 30px 0;
+}
+.example-box {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+}
+.example-title {
+  font-size: 1.3rem;
+  font-weight: bold;
+  margin-bottom: 15px;
+}
+.example-open {
+  border-color: #35d072;
+}
+.example-open .example-title {
+  color: #35d072;
+}
+.example-close {
+  border-color: #ffcc66;
+}
+.example-close .example-title {
+  color: #ffcc66;
+}
+.ascii-art {
+  font-family: 'Courier New', monospace;
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 20px 0;
+  color: #fff;
+}
+.example-list {
+  text-align: left;
+  font-size: 0.95rem;
+  line-height: 1.8;
+}
+.example-list li {
+  margin: 8px 0;
+}
+.start-btn-large {
+  margin-top: 30px;
+  padding: 18px 50px;
+  font-size: 1.3rem;
+  background: linear-gradient(135deg, #35d072, #2ba05a);
+  border: none;
+  border-radius: 12px;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 5px 20px rgba(53, 208, 114, 0.4);
+}
+.start-btn-large:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 30px rgba(53, 208, 114, 0.6);
+}
+.splash-hidden {
+  display: none;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  margin-bottom: 20px;
+}
+.stat-box {
+  background: rgba(124, 156, 255, 0.1);
+  border: 2px solid #7c9cff;
+  border-radius: 12px;
+  padding: 15px;
+  text-align: center;
+}
+.stat-label {
+  font-size: 0.9rem;
+  opacity: 0.7;
+  margin-bottom: 5px;
+}
+.stat-value {
+  font-size: 2rem;
+  font-weight: bold;
+  color: #7c9cff;
+}
+.phase-open { color: #35d072 !important; }
+.phase-close { color: #ffcc66 !important; }
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+button {
+  flex: 1;
+  min-width: 100px;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background: linear-gradient(135deg, #7c9cff, #5a7bc9);
+  color: white;
+}
+button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(124, 156, 255, 0.4);
+}
+button:active { transform: translateY(0); }
+button.danger {
+  background: linear-gradient(135deg, #ff6b6b, #c92a2a);
+}
+button.success {
+  background: linear-gradient(135deg, #35d072, #2ba05a);
+}
+.toggle-group {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+.toggle-btn {
+  flex: 1;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+.toggle-btn.active {
+  background: #7c9cff;
+  border-color: #7c9cff;
+}
+.slider-group {
+  margin-bottom: 15px;
+}
+.slider-group label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.9rem;
+}
+input[type="range"] {
+  width: 100%;
+  height: 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #7c9cff;
+  cursor: pointer;
+}
+select {
+  width: 100%;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  color: white;
+  font-size: 0.95rem;
+  margin-bottom: 15px;
+}
+.badge {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 15px;
+  animation: pulse 2s infinite;
+}
+.badge-loading { background: #ffcc66; color: #1a1a2e; }
+.badge-ready { background: #35d072; color: #1a1a2e; }
+.badge-running { background: #7c9cff; color: white; }
+.badge-paused { background: #ff6b6b; color: white; }
+.badge-rep { background: #35d072; color: white; animation: repPulse 0.5s ease; }
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+@keyframes repPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 15px;
+}
+.gallery img {
+  width: 100%;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+}
+.docs {
+  margin-top: 20px;
+}
+.docs h2 {
+  color: #7c9cff;
+  margin-bottom: 15px;
+}
+.docs h3 {
+  color: #35d072;
+  margin: 15px 0 10px 0;
+  font-size: 1.1rem;
+}
+.docs p {
+  line-height: 1.6;
+  margin-bottom: 10px;
+  opacity: 0.9;
+}
+.docs ul {
+  margin-left: 20px;
+  margin-bottom: 10px;
+}
+.docs li {
+  line-height: 1.6;
+  opacity: 0.9;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🤸 PoseJack - AI Jumping Jack Counter</h1>
+  
+  <div class="main-grid">
+    <div class="card">
+      <div id="badge-container">
+        <span class="badge badge-loading" id="status-badge">⏳ Loading Model...</span>
+      </div>
+      <div class="video-container">
+        <video id="video" playsinline></video>
+        <canvas id="canvas"></canvas>
+        
+        <!-- Instructional Splash Screen -->
+        <div class="splash-overlay" id="splash-screen">
+          <div class="splash-content">
+            <h2 class="splash-title">🎯 How to Do a Jumping Jack</h2>
+            <p style="font-size: 1.1rem; margin-bottom: 20px; color: #e0e0e0;">
+              Hold each position for <strong>0.5 seconds</strong> before moving to the next
+            </p>
+            
+            <div class="example-grid">
+              <div class="example-box example-open">
+                <div class="example-title">🟢 OPEN Position</div>
+                <div class="ascii-art">
+    \O/<br>
+     |<br>
+    / \
+                </div>
+                <ul class="example-list">
+                  <li>✋ Arms <strong>HIGH & WIDE</strong></li>
+                  <li>⭐ Make a star shape</li>
+                  <li>🦶 Jump feet <strong>APART</strong></li>
+                  <li>⏱️ <strong>HOLD</strong> for 0.5s</li>
+                </ul>
+              </div>
+              
+              <div class="example-box example-close">
+                <div class="example-title">🟡 CLOSE Position</div>
+                <div class="ascii-art">
+     O<br>
+    /|\<br>
+    / \
+                </div>
+                <ul class="example-list">
+                  <li>✋ Arms <strong>DOWN</strong> at sides</li>
+                  <li>🧍 Stand tall</li>
+                  <li>🦶 Feet <strong>TOGETHER</strong></li>
+                  <li>⏱️ <strong>HOLD</strong> for 0.5s</li>
+                </ul>
+              </div>
+            </div>
+            
+            <p style="font-size: 1rem; color: #7c9cff; margin-bottom: 10px;">
+              📺 <strong>Watch the green debug bar</strong> at the top of the video
+            </p>
+            <p style="font-size: 0.95rem; color: #e0e0e0; margin-bottom: 5px;">
+              It shows: ✋ Hands (UP/DOWN) | 🦶 Feet (APART/CLOSE) | Confirmation counter
+            </p>
+            
+            <button class="start-btn-large" id="start-tutorial-btn">
+              ▶ Got It! Start Detection
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div>
+      <div class="card">
+        <div class="stats">
+          <div class="stat-box">
+            <div class="stat-label">Reps</div>
+            <div class="stat-value" id="reps">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Phase</div>
+            <div class="stat-value" id="phase">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">FPS</div>
+            <div class="stat-value" id="fps">0</div>
+          </div>
+        </div>
+        
+        <div class="controls">
+          <button id="start-btn" class="success">▶ Start</button>
+          <button id="pause-btn">⏸ Pause</button>
+          <button id="reset-btn" class="danger">↺ Reset</button>
+          <button id="snapshot-btn">📸 Snapshot</button>
+        </div>
+        
+        <div class="toggle-group">
+          <button class="toggle-btn active" id="toggle-keypoints">Keypoints</button>
+          <button class="toggle-btn active" id="toggle-skeleton">Skeleton</button>
+          <button class="toggle-btn" id="show-help-btn" style="background: rgba(124, 156, 255, 0.2);">❓ Help</button>
+        </div>
+        
+        <div class="slider-group">
+          <label>Sensitivity: <span id="smooth-value">0.5</span> (Lower = More Sensitive)</label>
+          <input type="range" id="smoothing" min="0" max="1" step="0.1" value="0.5">
+        </div>
+        
+        <select id="camera-select">
+          <option>📷 Loading cameras...</option>
+        </select>
+        
+        <div class="gallery" id="gallery"></div>
+      </div>
+      
+      <div class="card" style="margin-top: 20px; background: rgba(53, 208, 114, 0.1); border: 2px solid #35d072;">
+        <h3 style="color: #35d072; margin-bottom: 15px;">💡 Tips for Best Detection</h3>
+        <ul style="margin-left: 20px; line-height: 1.8; font-size: 0.95rem;">
+          <li><strong>Stand 5-7 feet from camera</strong> - Full body must be visible</li>
+          <li><strong>Good lighting</strong> - Face the light source</li>
+          <li><strong>OPEN Position:</strong> Jump with arms UP & WIDE (like a star), legs WIDE apart</li>
+          <li><strong>CLOSE Position:</strong> Return to standing with arms DOWN at sides, feet TOGETHER</li>
+          <li><strong>Hold each position</strong> for 0.5 seconds before transitioning</li>
+          <li><strong>Watch the debug bar</strong> (top of video) - it shows what the AI sees</li>
+          <li><strong>Adjust smoothing slider</strong> - Lower = more sensitive, Higher = more strict</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  
+  <div class="card" id="permission-warning" style="display: none; background: rgba(255, 107, 107, 0.2); border: 2px solid #ff6b6b;">
+    <h2 style="color: #ff6b6b;">🚫 Camera Access Blocked</h2>
+    <p style="margin: 15px 0;">Your browser is blocking camera access. Follow these steps to enable it:</p>
+    
+    <h3 style="color: #ffcc66; margin-top: 15px;">For Chrome/Edge:</h3>
+    <ol style="margin-left: 20px; line-height: 1.8;">
+      <li>Click the <strong>camera icon 🎥</strong> or <strong>lock icon 🔒</strong> in the address bar (top-left)</li>
+      <li>Select <strong>"Allow"</strong> next to Camera</li>
+      <li>Click the <strong>Retry Camera Access</strong> button below</li>
+    </ol>
+    
+    <h3 style="color: #ffcc66; margin-top: 15px;">Alternative Method:</h3>
+    <ol style="margin-left: 20px; line-height: 1.8;">
+      <li>Open Chrome Settings → Privacy and security → Site settings → Camera</li>
+      <li>Remove this site from the "Blocked" list if present</li>
+      <li>Refresh the page</li>
+    </ol>
+    
+    <button id="retry-camera" style="margin-top: 15px; width: 100%;">🔄 Retry Camera Access</button>
+  </div>
+  
+  <div class="card docs">
+    <h2>📚 How It Works</h2>
+    
+    <h3>🔍 MoveNet Pose Detection</h3>
+    <p>MoveNet is a TensorFlow.js model that detects <strong>17 body keypoints</strong> in real-time:</p>
+    <ul>
+      <li>Nose, Eyes, Ears</li>
+      <li>Shoulders, Elbows, Wrists</li>
+      <li>Hips, Knees, Ankles</li>
+    </ul>
+    <p>Each keypoint has x, y coordinates and a confidence score. The model runs at 30+ FPS on modern hardware.</p>
+    
+    <h3>🤸 Jumping Jack Detection Logic</h3>
+    <p>The app uses an <strong>enhanced multi-frame detection algorithm</strong> with strict criteria:</p>
+    
+    <p><strong>OPEN Phase Requirements:</strong></p>
+    <ul>
+      <li>Both wrists above shoulders AND significantly elevated</li>
+      <li>Wrists spread wide (> 1.3x shoulder width)</li>
+      <li>Both ankles AND knees far apart (> 25% of frame width)</li>
+      <li>Must hold for 3-8 consecutive frames (depending on smoothing)</li>
+    </ul>
+    
+    <p><strong>CLOSE Phase Requirements:</strong></p>
+    <ul>
+      <li>Both wrists below hip level (arms at sides)</li>
+      <li>Both ankles AND knees close together (< 15% of frame width)</li>
+      <li>Must hold for 3-8 consecutive frames</li>
+    </ul>
+    
+    <p>A rep is counted only on <strong>OPEN → CLOSE</strong> transitions. The multi-frame confirmation prevents false counts from quick movements or detection jitter.</p>
+    
+    <p><strong>Debug Bar:</strong> Watch the green bar at the top of the video - it shows real-time hand/feet status and confirmation progress.</p>
+    
+    <h3>✅ Computer Vision Assignment Rubric</h3>
+    <p>This project demonstrates key CV concepts:</p>
+    <ul>
+      <li><strong>Real-time Processing:</strong> Webcam feed processed at 30+ FPS</li>
+      <li><strong>Pose Estimation:</strong> Uses state-of-the-art MoveNet model</li>
+      <li><strong>Feature Extraction:</strong> Extracts spatial relationships between keypoints</li>
+      <li><strong>State Machine:</strong> Implements OPEN/CLOSE phase detection</li>
+      <li><strong>Gesture Recognition:</strong> Counts complex full-body movements</li>
+      <li><strong>Visualization:</strong> Overlays skeleton and keypoints on video</li>
+    </ul>
+    
+    <h3>🚀 Deployment</h3>
+    <p><strong>Local:</strong> Open with Live Server or any HTTP server</p>
+    <p><strong>Netlify:</strong> Drag & drop the <code>posejack</code> folder to Netlify. Use HTTPS link for camera access.</p>
+  </div>
+</div>
+
+<script>
+let detector = null;
+let video = document.getElementById('video');
+let canvas = document.getElementById('canvas');
+let ctx = canvas.getContext('2d');
+
+let isRunning = false;
+let isPaused = false;
+let reps = 0;
+let currentPhase = null;
+let lastPhase = null;
+let showKeypoints = true;
+let showSkeleton = true;
+let smoothing = 0.5;
+let frameCount = 0;
+let lastTime = performance.now();
+let fps = 0;
+
+const PHASE_OPEN = 'OPEN';
+const PHASE_CLOSE = 'CLOSE';
+
+// Enhanced detection variables
+let phaseConfirmCount = 0;
+const FRAMES_TO_CONFIRM = 8; // Must hold phase for 8 frames
+let debugInfo = { handsUp: false, feetApart: false, confidence: 0 };
+
+// Update badge
+function updateBadge(text, className) {
+  const badge = document.getElementById('status-badge');
+  badge.textContent = text;
+  badge.className = 'badge ' + className;
+}
+
+// Initialize camera
+async function initCamera() {
+  try {
+    // First, try to get camera permission
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    
+    // If successful, enumerate devices
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoDevices = devices.filter(device => device.kind === 'videoinput');
+    
+    const select = document.getElementById('camera-select');
+    select.innerHTML = '';
+    videoDevices.forEach((device, index) => {
+      const option = document.createElement('option');
+      option.value = device.deviceId;
+      option.textContent = device.label || `Camera ${index + 1}`;
+      select.appendChild(option);
+    });
+    
+    select.addEventListener('change', async () => {
+      if (isRunning) {
+        await stopCamera();
+        await startCamera(select.value);
+      }
+    });
+    
+    // Stop the test stream
+    stream.getTracks().forEach(track => track.stop());
+    
+    // Start with the first camera
+    await startCamera(videoDevices[0]?.deviceId);
+    
+    // Hide permission warning if it was showing
+    document.getElementById('permission-warning').style.display = 'none';
+    
+  } catch (err) {
+    console.error('Camera error:', err);
+    
+    // Show detailed permission warning
+    document.getElementById('permission-warning').style.display = 'block';
+    updateBadge('❌ Camera Blocked', 'badge-loading');
+    
+    // Scroll to warning
+    document.getElementById('permission-warning').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+async function startCamera(deviceId) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { 
+      deviceId: deviceId ? { exact: deviceId } : undefined, 
+      width: { ideal: 1280 },
+      height: { ideal: 720 }
+    }
+  });
+  video.srcObject = stream;
+  await video.play();
+  
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+}
+
+async function stopCamera() {
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(track => track.stop());
+  }
+}
+
+// Load MoveNet model
+async function loadModel() {
+  updateBadge('⏳ Loading Model...', 'badge-loading');
+  const detectorConfig = {
+    modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING
+  };
+  detector = await poseDetection.createDetector(
+    poseDetection.SupportedModels.MoveNet,
+    detectorConfig
+  );
+  updateBadge('✅ Model Ready', 'badge-ready');
+}
+
+// Detect pose
+async function detectPose() {
+  if (!detector || isPaused || !video.videoWidth) return;
+  
+  const poses = await detector.estimatePoses(video);
+  
+  // Clear canvas
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  if (poses.length > 0) {
+    const pose = poses[0];
+    
+    // Draw skeleton and keypoints
+    if (showSkeleton) drawSkeleton(pose.keypoints);
+    if (showKeypoints) drawKeypoints(pose.keypoints);
+    
+    // Analyze jumping jack
+    analyzeJumpingJack(pose.keypoints);
+  }
+  
+  // Calculate FPS
+  frameCount++;
+  const now = performance.now();
+  if (now - lastTime > 1000) {
+    fps = Math.round((frameCount * 1000) / (now - lastTime));
+    document.getElementById('fps').textContent = fps;
+    frameCount = 0;
+    lastTime = now;
+  }
+  
+  if (isRunning && !isPaused) {
+    requestAnimationFrame(detectPose);
+  }
+}
+
+// Draw keypoints
+function drawKeypoints(keypoints) {
+  keypoints.forEach(kp => {
+    if (kp.score > 0.3) {
+      ctx.beginPath();
+      ctx.arc(kp.x, kp.y, 6, 0, 2 * Math.PI);
+      ctx.fillStyle = '#35d072';
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  });
+}
+
+// Draw skeleton
+function drawSkeleton(keypoints) {
+  const adjacentPairs = [
+    [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
+    [5, 11], [6, 12], [11, 12],
+    [11, 13], [13, 15], [12, 14], [14, 16]
+  ];
+  
+  adjacentPairs.forEach(([i, j]) => {
+    const kp1 = keypoints[i];
+    const kp2 = keypoints[j];
+    
+    if (kp1.score > 0.3 && kp2.score > 0.3) {
+      ctx.beginPath();
+      ctx.moveTo(kp1.x, kp1.y);
+      ctx.lineTo(kp2.x, kp2.y);
+      ctx.strokeStyle = '#7c9cff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  });
+}
+
+// Analyze jumping jack with improved reliability
+function analyzeJumpingJack(keypoints) {
+  const nose = keypoints[0];
+  const leftShoulder = keypoints[5];
+  const rightShoulder = keypoints[6];
+  const leftElbow = keypoints[7];
+  const rightElbow = keypoints[8];
+  const leftWrist = keypoints[9];
+  const rightWrist = keypoints[10];
+  const leftHip = keypoints[11];
+  const rightHip = keypoints[12];
+  const leftKnee = keypoints[13];
+  const rightKnee = keypoints[14];
+  const leftAnkle = keypoints[15];
+  const rightAnkle = keypoints[16];
+  
+  const minConfidence = 0.25;
+  const requiredKeypoints = [leftShoulder, rightShoulder, leftWrist, rightWrist, 
+                              leftAnkle, rightAnkle, nose, leftHip, rightHip];
+  
+  if (!requiredKeypoints.every(kp => kp.score > minConfidence)) {
+    drawDebugInfo('❌ Low confidence - move closer to camera');
+    return;
+  }
+  
+  // Calculate reference heights and widths
+  const shoulderMidY = (leftShoulder.y + rightShoulder.y) / 2;
+  const hipMidY = (leftHip.y + rightHip.y) / 2;
+  const bodyHeight = Math.abs(hipMidY - nose.y);
+  const shoulderWidth = Math.abs(leftShoulder.x - rightShoulder.x);
+  
+  // HANDS DETECTION - Multiple criteria
+  const leftHandAboveShoulder = leftWrist.y < leftShoulder.y;
+  const rightHandAboveShoulder = rightWrist.y < rightShoulder.y;
+  const leftHandHighEnough = leftWrist.y < shoulderMidY - (bodyHeight * 0.15);
+  const rightHandHighEnough = rightWrist.y < shoulderMidY - (bodyHeight * 0.15);
+  const handsWideEnough = Math.abs(leftWrist.x - rightWrist.x) > shoulderWidth * 1.3;
+  
+  // Hands are UP if they're above shoulders AND high enough AND wide
+  const handsUp = leftHandAboveShoulder && rightHandAboveShoulder && 
+                  leftHandHighEnough && rightHandHighEnough && handsWideEnough;
+  
+  // Hands are DOWN if they're below hips
+  const handsDown = leftWrist.y > hipMidY && rightWrist.y > hipMidY;
+  
+  // FEET DETECTION - Improved with knee detection
+  const feetDistance = Math.abs(leftAnkle.x - rightAnkle.x);
+  const kneeDistance = Math.abs(leftKnee.x - rightKnee.x);
+  const normalizedFeetDist = feetDistance / canvas.width;
+  const normalizedKneeDist = kneeDistance / canvas.width;
+  
+  // Feet are APART if both ankles and knees are wide
+  const feetApart = normalizedFeetDist > 0.25 && normalizedKneeDist > 0.20;
+  
+  // Feet are TOGETHER if both are close
+  const feetTogether = normalizedFeetDist < 0.15 && normalizedKneeDist < 0.15;
+  
+  // Store debug info
+  debugInfo = {
+    handsUp,
+    handsDown,
+    feetApart,
+    feetTogether,
+    feetDistance: normalizedFeetDist.toFixed(2),
+    handsWide: handsWideEnough
+  };
+  
+  // Determine phase with strict criteria
+  let detectedPhase = null;
+  if (handsUp && feetApart) {
+    detectedPhase = PHASE_OPEN;
+  } else if (handsDown && feetTogether) {
+    detectedPhase = PHASE_CLOSE;
+  }
+  
+  // Multi-frame confirmation
+  if (detectedPhase) {
+    if (detectedPhase === currentPhase) {
+      // Same phase - keep confirming
+      phaseConfirmCount++;
+    } else {
+      // New phase detected - start confirmation
+      phaseConfirmCount = 1;
+    }
+    
+    // Only accept phase change after enough frames
+    const framesToConfirm = Math.max(3, FRAMES_TO_CONFIRM * (1 - smoothing));
+    if (phaseConfirmCount >= framesToConfirm) {
+      // Phase is confirmed
+      const previousPhase = currentPhase;
+      currentPhase = detectedPhase;
+      
+      // Update UI
+      const phaseEl = document.getElementById('phase');
+      phaseEl.textContent = currentPhase;
+      phaseEl.className = 'stat-value ' + (currentPhase === PHASE_OPEN ? 'phase-open' : 'phase-close');
+      
+      // Count rep on OPEN -> CLOSE transition only
+      if (previousPhase === PHASE_OPEN && currentPhase === PHASE_CLOSE) {
+        reps++;
+        document.getElementById('reps').textContent = reps;
+        updateBadge('🎉 Rep +1', 'badge-rep');
+        
+        // Play success animation on canvas
+        drawSuccessAnimation();
+        
+        setTimeout(() => {
+          if (isRunning && !isPaused) {
+            updateBadge('🏃 Running', 'badge-running');
+          }
+        }, 800);
+      }
+      
+      lastPhase = currentPhase;
+      phaseConfirmCount = 0; // Reset for next transition
+    }
+  } else {
+    // No clear phase - reset confirmation
+    phaseConfirmCount = 0;
+  }
+  
+  // Draw debug overlay
+  drawDebugInfo(`✋ ${handsUp ? '🟢 UP' : handsDown ? '🔴 DOWN' : '🟡 MID'} | 🦶 ${feetApart ? '🟢 APART' : feetTogether ? '🔴 CLOSE' : '🟡 MID'} | Confirm: ${phaseConfirmCount}/${Math.max(3, FRAMES_TO_CONFIRM * (1 - smoothing))}`);
+}
+
+// Draw debug information on canvas (BIGGER)
+function drawDebugInfo(text) {
+  ctx.font = 'bold 24px Arial';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+  ctx.fillRect(10, 10, canvas.width - 20, 60);
+  ctx.fillStyle = '#35d072';
+  ctx.fillText(text, 20, 45);
+}
+
+// Success animation when rep is counted
+function drawSuccessAnimation() {
+  ctx.font = 'bold 60px Arial';
+  ctx.fillStyle = 'rgba(53, 208, 114, 0.9)';
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 3;
+  const text = '✓ REP!';
+  const textWidth = ctx.measureText(text).width;
+  ctx.strokeText(text, (canvas.width - textWidth) / 2, canvas.height / 2);
+  ctx.fillText(text, (canvas.width - textWidth) / 2, canvas.height / 2);
+}
+
+// Capture snapshot
+function captureSnapshot() {
+  const snapshotCanvas = document.createElement('canvas');
+  snapshotCanvas.width = canvas.width;
+  snapshotCanvas.height = canvas.height;
+  const snapshotCtx = snapshotCanvas.getContext('2d');
+  
+  snapshotCtx.drawImage(video, 0, 0);
+  snapshotCtx.drawImage(canvas, 0, 0);
+  
+  const img = document.createElement('img');
+  img.src = snapshotCanvas.toDataURL();
+  
+  const gallery = document.getElementById('gallery');
+  gallery.insertBefore(img, gallery.firstChild);
+  
+  // Keep only last 6 snapshots
+  while (gallery.children.length > 6) {
+    gallery.removeChild(gallery.lastChild);
+  }
+}
+
+// Event listeners
+// Splash screen button
+document.getElementById('start-tutorial-btn').addEventListener('click', () => {
+  document.getElementById('splash-screen').classList.add('splash-hidden');
+});
+
+document.getElementById('start-btn').addEventListener('click', async () => {
+  // Hide splash screen if still visible
+  document.getElementById('splash-screen').classList.add('splash-hidden');
+  
+  if (!isRunning) {
+    isRunning = true;
+    isPaused = false;
+    updateBadge('🏃 Running', 'badge-running');
+    detectPose();
+  }
+});
+
+document.getElementById('pause-btn').addEventListener('click', () => {
+  isPaused = !isPaused;
+  updateBadge(isPaused ? '⏸ Paused' : '🏃 Running', isPaused ? 'badge-paused' : 'badge-running');
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  reps = 0;
+  currentPhase = null;
+  lastPhase = null;
+  document.getElementById('reps').textContent = '0';
+  document.getElementById('phase').textContent = '-';
+  updateBadge('✅ Model Ready', 'badge-ready');
+});
+
+document.getElementById('snapshot-btn').addEventListener('click', captureSnapshot);
+
+document.getElementById('toggle-keypoints').addEventListener('click', (e) => {
+  showKeypoints = !showKeypoints;
+  e.target.classList.toggle('active');
+});
+
+document.getElementById('toggle-skeleton').addEventListener('click', (e) => {
+  showSkeleton = !showSkeleton;
+  e.target.classList.toggle('active');
+});
+
+document.getElementById('show-help-btn').addEventListener('click', () => {
+  document.getElementById('splash-screen').classList.remove('splash-hidden');
+});
+
+document.getElementById('smoothing').addEventListener('input', (e) => {
+  smoothing = parseFloat(e.target.value);
+  document.getElementById('smooth-value').textContent = smoothing.toFixed(1);
+});
+
+document.getElementById('retry-camera').addEventListener('click', async () => {
+  updateBadge('⏳ Requesting Camera...', 'badge-loading');
+  await initCamera();
+});
+
+// Check for HTTPS (except localhost)
+function checkHTTPS() {
+  if (window.location.protocol === 'http:' && 
+      !window.location.hostname.includes('localhost') && 
+      !window.location.hostname.includes('127.0.0.1')) {
+    const warning = document.getElementById('permission-warning');
+    warning.style.display = 'block';
+    warning.innerHTML = `
+      <h2 style="color: #ff6b6b;">⚠️ HTTP Detected</h2>
+      <p style="margin: 15px 0; font-size: 1.1rem;">
+        <strong>Browsers require HTTPS for camera access.</strong>
+      </p>
+      <p style="margin: 15px 0;">
+        You're currently on an HTTP connection. Please deploy to Netlify or use localhost for testing.
+      </p>
+      <h3 style="color: #ffcc66; margin-top: 15px;">Solutions:</h3>
+      <ol style="margin-left: 20px; line-height: 1.8;">
+        <li>Deploy to <strong>Netlify</strong> (provides HTTPS automatically)</li>
+        <li>Test locally using <strong>localhost:8000</strong></li>
+        <li>Use Live Server in VS Code</li>
+      </ol>
+    `;
+    updateBadge('❌ HTTPS Required', 'badge-loading');
+    return false;
+  }
+  return true;
+}
+
+// Initialize
+(async () => {
+  if (checkHTTPS()) {
+    await initCamera();
+    await loadModel();
+  }
+})();
+</script>
+</body>
+</html>
